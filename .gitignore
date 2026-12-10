@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+config.toml
+state.db
+state.db-wal
+state.db-shm
+known_hosts
+known_hosts.old
+*.log

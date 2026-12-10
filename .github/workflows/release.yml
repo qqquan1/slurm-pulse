@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+# Read-only by default. Only the final release job gets write access.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[gui,dev]"
+      - name: Test
+        run: pytest
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[gui,dev]"
+      - name: Verify tag matches package version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path src/slurm_pulse/__init__.py -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match package version v$version"
+          }
+      - name: Build portable ZIP
+        run: python tools/build_release.py
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            dist/slurm-pulse-v*-windows-x64.zip
+            dist/slurm-pulse-v*-windows-x64.zip.sha256
+            dist/RELEASE_NOTES.md
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release-files
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ZIP=$(find release-files -name 'slurm-pulse-*-windows-x64.zip' -print -quit)
+          SHA=$(find release-files -name 'slurm-pulse-*-windows-x64.zip.sha256' -print -quit)
+          NOTES=$(find release-files -name 'RELEASE_NOTES.md' -print -quit)
+          test -n "$ZIP" && test -n "$SHA" && test -n "$NOTES"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber "$ZIP" "$SHA" "$NOTES"
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --draft \
+              --title "slurm-pulse $GITHUB_REF_NAME" \
+              --notes-file "$NOTES" \
+              "$ZIP" "$SHA" "$NOTES"
+          fi
