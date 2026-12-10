@@ -472,7 +472,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     stage = stage_package(version)
-    markers = [str(Path.home()), os.environ.get("APPDATA", "")]
+    # Local builds must not embed the developer's profile path.  On GitHub
+    # Actions the runner's generic path can appear inside prebuilt Rust
+    # extension modules (bcrypt/cryptography); it is not the developer's data.
+    markers: list[str] = []
+    if not os.environ.get("GITHUB_ACTIONS"):
+        markers = [str(Path.home()), os.environ.get("APPDATA", "")]
     problems = check_package_tree(
         stage,
         required=REQUIRED_FILES,
