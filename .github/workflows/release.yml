@@ -44,6 +44,8 @@ jobs:
           }
       - name: Build portable ZIP
         run: python tools/build_release.py
+        env:
+          PYTHONUTF8: "1"
       - name: Upload release files
         uses: actions/upload-artifact@v4
         with:

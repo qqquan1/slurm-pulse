@@ -427,7 +427,17 @@ def run_pyinstaller(version_file: Path, *, sanitize_paths: bool) -> int:
             subprocess.run(["subst", drive, "/D"], check=False)
 
 
+def _configure_stdout() -> None:
+    """Keep Chinese build messages from crashing on cp1252 Windows consoles."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdout()
     parser = argparse.ArgumentParser(description="Build the Windows x64 portable ZIP")
     parser.add_argument(
         "--skip-build",
